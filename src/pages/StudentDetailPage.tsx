@@ -1,5 +1,6 @@
 import {
   Box,
+  Button,
   Chip,
   FormControl,
   Grid,
@@ -13,9 +14,11 @@ import PaymentsRoundedIcon from "@mui/icons-material/PaymentsRounded";
 import HomeWorkRoundedIcon from "@mui/icons-material/HomeWorkRounded";
 import FactCheckRoundedIcon from "@mui/icons-material/FactCheckRounded";
 import SavingsRoundedIcon from "@mui/icons-material/SavingsRounded";
+import PersonSearchRoundedIcon from "@mui/icons-material/PersonSearchRounded";
+import ArrowBackRoundedIcon from "@mui/icons-material/ArrowBackRounded";
 import { BarChart } from "@mui/x-charts/BarChart";
 import { useEffect, useMemo, useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   fetchAttendances,
   fetchFees,
@@ -31,6 +34,7 @@ import PageHeader from "@/components/PageHeader";
 import PageSkeleton from "@/components/PageSkeleton";
 import StatCard from "@/components/StatCard";
 import { useAuthStore } from "@/store/authStore";
+import { usePageHeaderStore } from "@/store/pageHeaderStore";
 import { toastError } from "@/store/toastStore";
 
 type Section = "fees" | "hostel" | "attendance";
@@ -49,7 +53,6 @@ const FEE_KIND_OPTIONS: Array<{ value: FeeKind; label: string }> = [
   { value: "total", label: "Total collected" },
   { value: "online", label: "Online" },
   { value: "offline", label: "Offline" },
-  { value: "advance", label: "Advance" },
   { value: "demand", label: "Demand" },
   { value: "adjust", label: "Adjust" },
 ];
@@ -107,6 +110,7 @@ function formatDateTime(value: string | null) {
 
 export default function StudentDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const sectionParam = searchParams.get("section");
   const selectedBranchId = useAuthStore((s) => s.selectedBranchId);
@@ -137,6 +141,9 @@ export default function StudentDetailPage() {
   const [attLoading, setAttLoading] = useState(false);
   const [attPresentFilter, setAttPresentFilter] = useState<"" | "true" | "false">("");
 
+  const setHeader = usePageHeaderStore((s) => s.setHeader);
+  const clearHeader = usePageHeaderStore((s) => s.clearHeader);
+
   useEffect(() => {
     if (!id) return;
     let active = true;
@@ -166,6 +173,19 @@ export default function StudentDetailPage() {
       active = false;
     };
   }, [id, sectionParam]);
+
+  useEffect(() => {
+    if (!data?.student) {
+      clearHeader();
+      return;
+    }
+    const s = data.student;
+    const subtitle = [s.rollNumber, s.course, s.courseYear, s.academicYear]
+      .filter((v) => v && v !== "—")
+      .join(" · ");
+    setHeader(s.name || "Student", subtitle || null);
+    return () => clearHeader();
+  }, [data, setHeader, clearHeader]);
 
   useEffect(() => {
     if (!id || section !== "fees") return;
@@ -230,13 +250,14 @@ export default function StudentDetailPage() {
 
   const feeChart = useMemo(() => {
     const s = feeSummary;
+    // Unpaid → Demand bar. Paid → Online / Offline by payment mode (never reuse total demand).
     return {
-      labels: ["Online", "Offline", "Advance", "Demand", "Adjust"],
+      labels: ["Online", "Offline", "Advance", "Unpaid", "Adjust"],
       values: [
         s.online?.amount || 0,
         s.offline?.amount || 0,
         s.advance?.amount || 0,
-        s.demand?.amount || 0,
+        Number(s.demand?.pendingAmount) || 0,
         s.adjust?.amount || 0,
       ],
     };
@@ -252,6 +273,27 @@ export default function StudentDetailPage() {
 
   const feeColumns: Column<FeeItem>[] = useMemo(() => {
     const cols: Column<FeeItem>[] = [
+      {
+        key: "orderId",
+        label: "Order ID",
+        render: (r) => r.orderId || "—",
+        getValue: (r) => r.orderId,
+        minWidth: 120,
+      },
+      {
+        key: "paymentId",
+        label: "Payment ID",
+        render: (r) => r.paymentId || "—",
+        getValue: (r) => r.paymentId,
+        minWidth: 120,
+      },
+      {
+        key: "utr",
+        label: "UTR",
+        render: (r) => r.utr || "—",
+        getValue: (r) => r.utr,
+        minWidth: 120,
+      },
       {
         key: "amount",
         label: feeKind === "demand" ? "Demand" : "Amount",
@@ -398,31 +440,132 @@ export default function StudentDetailPage() {
 
   if (!data) {
     return (
-      <Box>
-        <PageHeader subtitle="Student not found." />
+      <Box
+        sx={{
+          minHeight: { xs: "58vh", md: "62vh" },
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          px: 2,
+          animation: "fadeUp 0.45s ease both",
+        }}
+      >
+        <Box
+          sx={{
+            position: "relative",
+            width: "100%",
+            maxWidth: 420,
+            textAlign: "center",
+            px: { xs: 3, sm: 4 },
+            py: { xs: 4.5, sm: 5.5 },
+            borderRadius: 2.5,
+            overflow: "hidden",
+            border: "1px solid",
+            borderColor: "rgba(11,44,52,0.1)",
+            background:
+              "linear-gradient(165deg, #FFFFFF 0%, #F4F8F9 55%, #EEF5F6 100%)",
+            boxShadow: "0 18px 48px rgba(11,44,52,0.07)",
+            "&::before": {
+              content: '""',
+              position: "absolute",
+              inset: 0,
+              backgroundImage:
+                "radial-gradient(circle at 18% 12%, rgba(58,107,133,0.12), transparent 42%), radial-gradient(circle at 88% 78%, rgba(196,92,58,0.1), transparent 40%)",
+              pointerEvents: "none",
+            },
+          }}
+        >
+          <Box
+            sx={{
+              position: "relative",
+              width: 76,
+              height: 76,
+              mx: "auto",
+              mb: 2.5,
+              borderRadius: "50%",
+              display: "grid",
+              placeItems: "center",
+              background: "linear-gradient(145deg, #0B2C34 0%, #3A6B85 100%)",
+              boxShadow: "0 10px 28px rgba(11,44,52,0.28)",
+              animation: "softPulse 2.8s ease-in-out infinite",
+            }}
+          >
+            <PersonSearchRoundedIcon sx={{ fontSize: 34, color: "#F4F8F9" }} />
+          </Box>
+          <Typography
+            variant="overline"
+            sx={{
+              position: "relative",
+              display: "block",
+              color: "#3A6B85",
+              letterSpacing: "0.16em",
+              mb: 0.75,
+            }}
+          >
+            No match
+          </Typography>
+          <Typography
+            variant="h5"
+            sx={{
+              position: "relative",
+              fontWeight: 700,
+              color: "#0B2C34",
+              letterSpacing: "-0.02em",
+              mb: 1,
+            }}
+          >
+            Student not found
+          </Typography>
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            sx={{ position: "relative", mb: 1.25, lineHeight: 1.65, maxWidth: 300, mx: "auto" }}
+          >
+            This record isn’t in the portal, or you don’t have access to it.
+          </Typography>
+          {id ? (
+            <Typography
+              variant="caption"
+              sx={{
+                position: "relative",
+                display: "inline-block",
+                mb: 3,
+                px: 1.25,
+                py: 0.4,
+                borderRadius: 1,
+                fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                letterSpacing: "0.04em",
+                color: "#5A6A72",
+                bgcolor: "rgba(11,44,52,0.05)",
+                border: "1px dashed rgba(11,44,52,0.14)",
+              }}
+            >
+              ID · {id}
+            </Typography>
+          ) : null}
+          <Box sx={{ position: "relative", display: "flex", justifyContent: "center", gap: 1.25 }}>
+            <Button
+              variant="contained"
+              startIcon={<ArrowBackRoundedIcon />}
+              onClick={() => navigate("/students")}
+              sx={{
+                bgcolor: "#0B2C34",
+                px: 2.5,
+                "&:hover": { bgcolor: "#1A4A55" },
+              }}
+            >
+              Back to students
+            </Button>
+          </Box>
+        </Box>
       </Box>
     );
   }
 
-  const { student, fees, hostel, attendance } = data;
+  const { fees, hostel, attendance } = data;
 
   return (
     <Box>
-      <PageHeader
-        subtitle={`${student.rollNumber} · ${student.course} · ${student.courseYear}`}
-      />
-
-      <Box sx={{ mb: 2.5 }}>
-        <Typography variant="h5" sx={{ fontWeight: 700, mb: 0.75, fontSize: { xs: 20, md: 24 } }}>
-          {student.name}
-        </Typography>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
-          {student.academicYear && student.academicYear !== "—" ? (
-            <Chip size="small" variant="outlined" label={student.academicYear} />
-          ) : null}
-        </Box>
-      </Box>
-
       <Grid container spacing={{ xs: 1.75, sm: 2, md: 2.5 }} sx={{ mb: 2.5 }}>
         <Grid item xs={12} sm={6} md={3}>
           <StatCard
@@ -499,44 +642,46 @@ export default function StudentDetailPage() {
 
       {section === "fees" ? (
         <Box>
-          <Paper
-            elevation={0}
-            sx={{
-              p: 2,
-              mb: 2.5,
-              border: "1px solid",
-              borderColor: "divider",
-              borderRadius: 1,
-            }}
-          >
-            <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 220 } }}>
-              <InputLabel>Fee type</InputLabel>
-              <Select
-                label="Fee type"
-                value={feeKind}
-                onChange={(e) => {
-                  setFeePage(1);
-                  setFeeKind(e.target.value as FeeKind);
-                }}
-              >
-                {FEE_KIND_OPTIONS.map((opt) => (
-                  <MenuItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                    {opt.value !== "all" && feeSummary[opt.value]?.count
-                      ? ` (${feeSummary[opt.value].count})`
-                      : ""}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Paper>
+          {feeKind !== "advance" ? (
+            <Paper
+              elevation={0}
+              sx={{
+                p: 2,
+                mb: 2.5,
+                border: "1px solid",
+                borderColor: "divider",
+                borderRadius: 1,
+              }}
+            >
+              <FormControl size="small" sx={{ minWidth: { xs: "100%", sm: 220 } }}>
+                <InputLabel>Fee type</InputLabel>
+                <Select
+                  label="Fee type"
+                  value={feeKind}
+                  onChange={(e) => {
+                    setFeePage(1);
+                    setFeeKind(e.target.value as FeeKind);
+                  }}
+                >
+                  {FEE_KIND_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                      {opt.value !== "all" && feeSummary[opt.value]?.count
+                        ? ` (${feeSummary[opt.value].count})`
+                        : ""}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Paper>
+          ) : null}
 
           <Paper elevation={0} sx={{ ...chartPaperSx, mb: 2.5, animation: "fadeUp 0.4s ease both" }}>
             <Typography variant="h6" sx={{ mb: 0.5, fontWeight: 600, fontSize: { xs: 16, md: 18 } }}>
               Fee breakdown
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1.5 }}>
-              This student only
+              Paid → Online / Offline · unpaid demand → Unpaid · this student only
             </Typography>
             <BarChart
               height={260}

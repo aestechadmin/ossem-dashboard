@@ -48,6 +48,9 @@ function feeStatusChip(status?: StudentItem["feeStatus"]) {
   if (status === "Unpaid") {
     return <Chip size="small" label="Unpaid" color="warning" variant="outlined" />;
   }
+  if (status === "Advance") {
+    return <Chip size="small" label="Advance" color="info" variant="outlined" />;
+  }
   return <Chip size="small" label="No fee" variant="outlined" />;
 }
 
@@ -452,21 +455,46 @@ export default function DashboardPage() {
       .filter(Boolean) as Array<{ label: string; value: string }>;
   }, [hostelStats?.roomCategories]);
 
-  const chartMode: "academicYear" | "courseYear" | "feePaid" = hostelFilters.courseYear
-    ? "feePaid"
-    : hostelFilters.academicYear
-      ? "courseYear"
-      : "academicYear";
+  const chartMode: "hostel" | "academicYear" | "courseYear" | "feePaid" = showHostelTable
+    ? "hostel"
+    : hostelFilters.courseYear
+      ? "feePaid"
+      : hostelFilters.academicYear
+        ? "courseYear"
+        : "academicYear";
 
   const studentChartData = useMemo(() => {
+    if (chartMode === "hostel") {
+      const mens = Number(hostelStats?.mensHostelStudents) || 0;
+      const women = Number(hostelStats?.womenHostelStudents) || 0;
+      const hostelTotalStudents = Number(hostelStats?.totalHostelStudents) || 0;
+      if (hostelTotalStudents > 0 || mens > 0 || women > 0) {
+        return {
+          labels: ["Mens", "Women"],
+          values: [mens, women],
+          colors: ["#3A6B85", "#8B4A6B"] as string[],
+        };
+      }
+      // No allocations yet — show room status instead
+      return {
+        labels: ["Vacant", "Occupied", "Partial", "Blocked"],
+        values: [
+          Number(hostelStats?.vacantRooms) || 0,
+          Number(hostelStats?.occupiedRooms) || 0,
+          Number(hostelStats?.partialOccupiedRooms) || 0,
+          Number(hostelStats?.blockedRooms) || 0,
+        ],
+        colors: ["#1A7A6D", "#C45C26", "#3A6B85", "#8A9AA3"] as string[],
+      };
+    }
     if (chartMode === "feePaid") {
       return {
-        labels: ["Paid", "Unpaid"],
+        labels: ["Unpaid", "Paid"],
         values: [
-          Number(feeSummary?.paidCount) || 0,
           Number(feeSummary?.unpaidCount) || 0,
+          Number(feeSummary?.paidCount) || 0,
         ],
-        colors: ["#1A7A6D", "#C45C26"] as string[],
+        colors: ["#C45C26", "#1A7A6D"] as string[],
       };
     }
     if (chartMode === "courseYear") {
@@ -533,7 +561,7 @@ export default function DashboardPage() {
       values: rows.map((r) => r.value),
       colors: undefined as string[] | undefined,
     };
-  }, [studentStats, feeSummary, chartMode, yearOptions.academicYears]);
+  }, [studentStats, feeSummary, hostelStats, chartMode, yearOptions.academicYears]);
 
   const studentsCardValue = hasYearFilter
     ? studentStats?.totalStudents ?? 0
@@ -650,22 +678,30 @@ export default function DashboardPage() {
               variant="h6"
               sx={{ mb: 0.5, fontWeight: 600, fontSize: { xs: 16, md: 18 } }}
             >
-              {chartMode === "feePaid"
-                ? "Fee paid vs unpaid"
-                : chartMode === "courseYear"
-                  ? "Students by course year"
-                  : "Students by academic year"}
+              {chartMode === "hostel"
+                ? Number(hostelStats?.totalHostelStudents) > 0
+                  ? "Hostel students"
+                  : "Hostel rooms"
+                : chartMode === "feePaid"
+                  ? "Student fee status"
+                  : chartMode === "courseYear"
+                    ? "Students by course year"
+                    : "Students by academic year"}
             </Typography>
             <Typography
               variant="caption"
               color="text.secondary"
               sx={{ display: "block", mb: 1.5 }}
             >
-              {chartMode === "feePaid"
-                ? `${selectedCourseName} · fee status`
-                : chartMode === "courseYear"
-                  ? `${selectedCourseName} · course year`
-                  : `${selectedCourseName} · academic year`}
+              {chartMode === "hostel"
+                ? Number(hostelStats?.totalHostelStudents) > 0
+                  ? `${selectedCourseName} · mens · women`
+                  : `${selectedCourseName} · room status`
+                : chartMode === "feePaid"
+                  ? `${selectedCourseName} · unpaid · paid`
+                  : chartMode === "courseYear"
+                    ? `${selectedCourseName} · course year`
+                    : `${selectedCourseName} · academic year`}
             </Typography>
             {studentChartData.labels.length === 0 ? (
               <Box height={280} display="flex" alignItems="center" justifyContent="center">
@@ -673,18 +709,22 @@ export default function DashboardPage() {
               </Box>
             ) : (
               <BarChart
-                key={`${chartMode}|${hostelFilters.academicYear}|${hostelFilters.courseYear}|${studentChartData.values.join(",")}`}
+                key={`${chartMode}|${showHostelTable}|${hostelFilters.academicYear}|${hostelFilters.courseYear}|${studentChartData.values.join(",")}`}
                 height={280}
                 series={[
                   {
                     data: studentChartData.values,
                     label:
-                      chartMode === "feePaid"
-                        ? "Fees"
-                        : chartMode === "courseYear"
-                          ? "Course year"
-                          : "Students",
-                    ...(chartMode === "feePaid"
+                      chartMode === "hostel"
+                        ? Number(hostelStats?.totalHostelStudents) > 0
+                          ? "Hostel"
+                          : "Rooms"
+                        : chartMode === "feePaid"
+                          ? "Students"
+                          : chartMode === "courseYear"
+                            ? "Course year"
+                            : "Students",
+                    ...(chartMode === "feePaid" || chartMode === "hostel"
                       ? {}
                       : { color: "#0B2C34" }),
                   },
@@ -693,7 +733,8 @@ export default function DashboardPage() {
                   {
                     data: studentChartData.labels,
                     scaleType: "band",
-                    ...(chartMode === "feePaid" && studentChartData.colors
+                    ...((chartMode === "feePaid" || chartMode === "hostel") &&
+                    studentChartData.colors
                       ? {
                           colorMap: {
                             type: "ordinal" as const,

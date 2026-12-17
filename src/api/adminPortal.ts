@@ -138,6 +138,7 @@ export type FeeKind = "all" | "total" | "online" | "offline" | "advance" | "dema
 export type FeeSummaryBucket = {
   amount: number;
   count: number;
+  pendingAmount?: number;
 };
 
 export type FeeSummary = {
@@ -149,6 +150,8 @@ export type FeeSummary = {
   adjust: FeeSummaryBucket;
   paidCount?: number;
   unpaidCount?: number;
+  advanceOnlyCount?: number;
+  noFeeCount?: number;
 };
 
 export type FeeItem = {
@@ -165,6 +168,9 @@ export type FeeItem = {
   courseYear: string;
   date: string | null;
   remarks?: string;
+  orderId?: string;
+  paymentId?: string;
+  utr?: string;
 };
 
 export type PageSizeOption = 50 | 100 | 200;
@@ -278,7 +284,7 @@ export type StudentItem = {
   roomCategory?: string | null;
   hostelAllocated?: boolean;
   feePaid?: boolean | null;
-  feeStatus?: "Paid" | "Unpaid" | "No fee";
+  feeStatus?: "Paid" | "Unpaid" | "Advance" | "No fee";
 };
 
 export async function fetchStudents(

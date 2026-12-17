@@ -58,6 +58,7 @@ import { useFilterStore } from "@/store/filterStore";
 import { pickDefaultBranch } from "@/utils/pickDefaultBranch";
 import { useAuthStore } from "@/store/authStore";
 import { useLoadingStore } from "@/store/loadingStore";
+import { usePageHeaderStore } from "@/store/pageHeaderStore";
 import { toastError } from "@/store/toastStore";
 import OssemLogo from "@/components/OssemLogo";
 
@@ -298,7 +299,10 @@ export default function AdminLayout() {
     }
   }, [branches, selectedBranchId, setSelectedBranch]);
 
+  const overrideTitle = usePageHeaderStore((s) => s.title);
+  const overrideSubtitle = usePageHeaderStore((s) => s.subtitle);
   const pageTitle = useMemo(() => {
+    if (overrideTitle) return overrideTitle;
     if (/^\/students\/[^/]+$/.test(location.pathname)) return "Student";
     const match = Object.keys(pageTitles)
       .sort((a, b) => b.length - a.length)
@@ -306,7 +310,7 @@ export default function AdminLayout() {
         path === "/" ? location.pathname === "/" : location.pathname.startsWith(path)
       );
     return match ? pageTitles[match] : "OSSEM";
-  }, [location.pathname]);
+  }, [location.pathname, overrideTitle]);
 
   const railExpanded = isDesktop ? expanded : true;
   // Left menu hidden for student life-cycle — full-width content
@@ -765,20 +769,41 @@ export default function AdminLayout() {
           )}
 
           {location.pathname !== "/" ? (
-            <Typography
-              variant="h6"
-              fontWeight={600}
-              noWrap
+            <Box
               sx={{
                 flex: "1 1 auto",
                 minWidth: 0,
-                fontSize: { xs: 15, sm: 18, xl: 20 },
                 ml: 0.25,
                 mr: 1,
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+                gap: 0.15,
               }}
             >
-              {pageTitle}
-            </Typography>
+              <Typography
+                variant="h6"
+                fontWeight={600}
+                noWrap
+                sx={{ fontSize: { xs: 15, sm: 18, xl: 20 }, lineHeight: 1.2 }}
+              >
+                {pageTitle}
+              </Typography>
+              {overrideSubtitle ? (
+                <Typography
+                  noWrap
+                  sx={{
+                    fontSize: { xs: 11, sm: 12 },
+                    fontWeight: 500,
+                    color: "text.secondary",
+                    letterSpacing: "0.01em",
+                    lineHeight: 1.25,
+                  }}
+                >
+                  {overrideSubtitle}
+                </Typography>
+              ) : null}
+            </Box>
           ) : (
             <Box
               sx={{
